@@ -1066,7 +1066,7 @@ namespace Unity.HLODSystem
                     if (m_terrainMaterial == null)
                         m_terrainMaterial = new Material(Shader.Find("Lightweight Render Pipeline/Lit-Terrain-HLOD-High"));
 
-                    m_terrainMaterialInstanceId = m_terrainMaterial.GetInstanceID();
+                    m_terrainMaterialInstanceId = m_terrainMaterial.GetInstanceIDV2();
                     m_terrainMaterialName = m_terrainMaterial.name;
 
                     materialPath = AssetDatabase.GUIDToAssetPath(m_hlod.MaterialLowGUID);
@@ -1074,7 +1074,7 @@ namespace Unity.HLODSystem
                     if (m_terrainMaterialLow == null)
                         m_terrainMaterialLow = new Material(Shader.Find("Lightweight Render Pipeline/Lit-Terrain-HLOD-Low"));
 
-                    m_terrainMaterialLowInstanceId = m_terrainMaterialLow.GetInstanceID();
+                    m_terrainMaterialLowInstanceId = m_terrainMaterialLow.GetInstanceIDV2();
                     m_terrainMaterialLowName = m_terrainMaterialLow.name;
 
                     using (m_alphamaps = new DisposableList<WorkingTexture>())

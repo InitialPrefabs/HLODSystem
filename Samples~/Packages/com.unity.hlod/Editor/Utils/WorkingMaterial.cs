@@ -13,14 +13,24 @@ namespace Unity.HLODSystem.Utils
         {
             WorkingMaterial wm = new WorkingMaterial(allocator, mat);
             return wm;
-
         }
+
+#if UNITY_6000_0
+        public static int GetInstanceIDV2(this Material material)
+        {
+            return material.GetInstanceIDV2();
+        }
+#elif UNITY_6000_6_OR_NEWER
+        public static EntityID GetInstanceIDV2(this Material material) 
+        {
+            throw new System.NotImplementedException();
+        }
+#endif
     }
     public class WorkingMaterial : IDisposable
     {
         private NativeArray<int> m_detector = new NativeArray<int>(1, Allocator.Persistent);
         private WorkingMaterialBuffer m_buffer;
-
 
         public string Name
         {
@@ -41,30 +51,29 @@ namespace Unity.HLODSystem.Utils
             get { return m_buffer.Identifier; }
         }
 
-
-
         private WorkingMaterial()
         {
-            
+
         }
+
         public WorkingMaterial(Allocator allocator, Material mat)
         {
             m_buffer = WorkingMaterialBufferManager.Instance.Get(allocator, mat);
         }
-        public WorkingMaterial(Allocator allocator, int materialId, string name) 
+
+        public WorkingMaterial(Allocator allocator, int materialId, string name)
         {
             m_buffer = WorkingMaterialBufferManager.Instance.Create(allocator, materialId, name);
         }
 
-
         public WorkingMaterial Clone()
         {
-             WorkingMaterial nwm = new WorkingMaterial();
-             nwm.m_buffer = m_buffer;
-             nwm.m_buffer.AddRef();
-
-             return nwm;
-
+            WorkingMaterial nwm = new WorkingMaterial
+            {
+                m_buffer = m_buffer
+            };
+            nwm.m_buffer.AddRef();
+            return nwm;
         }
 
         public bool NeedWrite()
@@ -98,19 +107,18 @@ namespace Unity.HLODSystem.Utils
 
         public Material ToMaterial()
         {
-           return m_buffer.ToMaterial();
+            return m_buffer.ToMaterial();
         }
 
         public void Dispose()
         {
             m_buffer.Release();
             m_buffer = null;
-            
+
             m_detector.Dispose();
         }
-    }    
-    
-    
+    }
+
     public class WorkingMaterialBufferManager
     {
         private static WorkingMaterialBufferManager s_instance;
@@ -118,13 +126,12 @@ namespace Unity.HLODSystem.Utils
         {
             get
             {
-                if ( s_instance == null )
+                if (s_instance == null)
                     s_instance = new WorkingMaterialBufferManager();
 
                 return s_instance;
             }
         }
-
 
         private Dictionary<string, WorkingMaterialBuffer> m_cache = new Dictionary<string, WorkingMaterialBuffer>();
         public WorkingMaterialBuffer Get(Allocator allocator, Material material)
@@ -139,10 +146,9 @@ namespace Unity.HLODSystem.Utils
             }
             else
             {
-                guid = guid + material.GetInstanceID();
+                guid = guid + material.GetInstanceIDV2();
             }
-            
-            
+
             if (m_cache.ContainsKey(guid) == false)
             {
                 buffer = new WorkingMaterialBuffer(allocator, material);
@@ -172,9 +178,9 @@ namespace Unity.HLODSystem.Utils
     public class WorkingMaterialBuffer : IDisposable
     {
         private NativeArray<int> m_detector = new NativeArray<int>(1, Allocator.Persistent);
-        
+
         private int m_refCount;
-        
+
         private Allocator m_allocator;
         private string m_name;
         private string m_guid;
@@ -210,24 +216,24 @@ namespace Unity.HLODSystem.Utils
         public WorkingMaterialBuffer(Allocator allocator, Material mat) : this(allocator)
         {
             m_name = mat.name;
-            m_instanceID = mat.GetInstanceID();
+            m_instanceID = mat.GetInstanceIDV2();
             m_textures.Dispose();
             m_textures = new DisposableDictionary<string, WorkingTexture>();
             m_colors = new Dictionary<string, Color>();
-            string path = AssetDatabase.GetAssetPath(mat.GetInstanceID());
+            string path = AssetDatabase.GetAssetPath(mat.GetInstanceIDV2());
             m_guid = AssetDatabase.AssetPathToGUID(path);
             if (string.IsNullOrEmpty(m_guid))
             {
                 m_guid = System.Guid.NewGuid().ToString("N");
             }
-                
+
             string[] names = mat.GetTexturePropertyNames();
             for (int i = 0; i < names.Length; ++i)
             {
                 Texture2D texture = mat.GetTexture(names[i]) as Texture2D;
                 if (texture == null)
                     continue;
-                    
+
                 m_textures.Add(names[i], texture.ToWorkingTexture(m_allocator));
             }
 
@@ -252,7 +258,7 @@ namespace Unity.HLODSystem.Utils
             m_guid = System.Guid.NewGuid().ToString("N");
         }
 
-        
+
         public void AddRef()
         {
             m_refCount += 1;
@@ -269,7 +275,7 @@ namespace Unity.HLODSystem.Utils
             }
         }
 
-        
+
         public void Dispose()
         {
             m_textures.Dispose();
@@ -281,8 +287,8 @@ namespace Unity.HLODSystem.Utils
             string path = AssetDatabase.GUIDToAssetPath(m_guid);
             return string.IsNullOrEmpty(path);
         }
-        
-        
+
+
         public void AddTexture(string name, WorkingTexture texture)
         {
             lock (m_textures)
@@ -304,9 +310,9 @@ namespace Unity.HLODSystem.Utils
         {
             lock (m_textures)
             {
-                if (m_textures.ContainsKey(name) == true && m_textures[name] != null )
+                if (m_textures.ContainsKey(name) == true && m_textures[name] != null)
                     m_textures[name].Dispose();
-                        
+
                 m_textures[name] = texture;
             }
         }
@@ -333,11 +339,11 @@ namespace Unity.HLODSystem.Utils
             }
         }
 
-        
+
         public Material ToMaterial()
         {
             Material mat = EditorUtility.InstanceIDToObject(m_instanceID) as Material;
-            
+
             if (mat == null)
             {
                 return new Material(Shader.Find("Standard"));
