@@ -9,3 +9,4 @@ upm-ci~/
 com.unity.hlod/.npmignore
 Samples~/UserSettings
 Samples~/Packages/packages-lock.json
+Samples~/ProfileAnalyzer
