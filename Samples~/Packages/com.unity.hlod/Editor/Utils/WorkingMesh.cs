@@ -617,7 +617,27 @@ namespace Unity.HLODSystem.Utils
             }
         }
 
-        public unsafe void PackWorkingMesh()
+        private unsafe void OptimizeVertexCache()
+        {
+            NativeArray<int> optimizedIndices = new NativeArray<int>(trianglesCount, Allocator.Temp);
+            for (int submesh = 0; submesh < subMeshCount; submesh++)
+            {
+                GetTriangleRange(submesh, out int start, out int stop);
+                int count = stop - start;
+                if (count > 0)
+                {
+                    MeshOptimizer.OptimizeVertexCache(
+                        (uint*)optimizedIndices.GetUnsafePtr() + start,
+                        (uint*)m_Triangles.GetUnsafeReadOnlyPtr() + start,
+                        (nuint)count,
+                        (nuint)vertexCount
+                    );
+                }
+            }
+            m_Triangles.Slice(0, trianglesCount).CopyFrom(optimizedIndices);
+        }
+
+        private unsafe void OptimizeVertices()
         {
             if (vertexCount == 0 || trianglesCount == 0)
             {
@@ -704,13 +724,61 @@ namespace Unity.HLODSystem.Utils
             remap.Dispose();
         }
 
-        public unsafe void ApplyToMesh(Mesh mesh)
+        private unsafe void OptimizeVertexFetch()
+        {
+            NativeArray<uint> remap = new NativeArray<uint>(vertexCount, Allocator.Temp);
+            nuint uniqueCount = MeshOptimizer.OptimizeVertexFetchRemap(
+                (uint*)remap.GetUnsafePtr(),
+                (uint*)m_Triangles.GetUnsafeReadOnlyPtr(),
+                (nuint)trianglesCount,
+                (nuint)vertexCount
+            );
+
+            int newCount = (int)uniqueCount;
+            RemapChannel(m_Vertices, vertexCount, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
+            RemapChannel(m_Normals, normalsCount, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
+            RemapChannel(m_Tangents, tangentsCount, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
+            RemapChannel(m_UV, uvCount, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
+            RemapChannel(m_UV2, uv2Count, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
+            RemapChannel(m_UV3, uv3Count, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
+            RemapChannel(m_UV4, uv4Count, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
+            RemapChannel(m_Colors, colorsCount, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
+            RemapChannel(m_BoneWeights, boneWeightsCount, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
+
+            NativeArray<uint> newIndices = new NativeArray<uint>(trianglesCount, Allocator.Temp);
+            MeshOptimizer.RemapIndexBuffer(
+                (uint*)newIndices.GetUnsafePtr(),
+                (uint*)m_Triangles.GetUnsafeReadOnlyPtr(),
+                (nuint)trianglesCount,
+                (uint*)remap.GetUnsafeReadOnlyPtr()
+            );
+
+            for (int i = 0; i < trianglesCount; i++) {
+                m_Triangles[i] = (int)newIndices[i];
+            }
+            vertexCount = newCount;
+            if (normalsCount > 0) { normalsCount = newCount; }
+            if (tangentsCount > 0) { tangentsCount = newCount; }
+            if (uvCount > 0) { uvCount = newCount; }
+            if (uv2Count > 0) { uv2Count = newCount; }
+            if (uv3Count > 0) { uv3Count = newCount; }
+            if (uv4Count > 0) { uv4Count = newCount; }
+            if (colorsCount > 0) { colorsCount = newCount; }
+            if (boneWeightsCount > 0) { boneWeightsCount = newCount; }
+            newIndices.Dispose();
+            remap.Dispose();
+        }
+
+        public void ApplyToMesh(Mesh mesh)
         {
             // Before applying to the mesh, optimize and pack it
-            PackWorkingMesh();
+            OptimizeVertices();
+            OptimizeVertexCache();
+            OptimizeVertexFetch();
 
             mesh.indexFormat = indexFormat;
-            if (vertices.Length > 65535) {
+            if (vertices.Length > 65535)
+            {
                 mesh.indexFormat = IndexFormat.UInt32;
             }
 
