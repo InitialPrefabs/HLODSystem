@@ -6,6 +6,7 @@ using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.UIElements;
 
 namespace Unity.HLODSystem.Utils
 {
@@ -637,6 +638,18 @@ namespace Unity.HLODSystem.Utils
             m_Triangles.Slice(0, trianglesCount).CopyFrom(optimizedIndices);
         }
 
+        private unsafe void OptimizeOverDraw(float threshold = 1.05f)
+        {
+            MeshOptimizer.OptimizeOverdraw(
+                (uint*)m_Triangles.GetUnsafePtr(),
+                (uint*)m_Triangles.GetUnsafePtr(),
+                (nuint)trianglesCount,
+                (float*)m_Vertices.GetUnsafePtr(),
+                (nuint)vertexCount,
+                (nuint)UnsafeUtility.SizeOf<Vector3>(),
+                threshold);
+        }
+
         private unsafe void OptimizeVertices()
         {
             if (vertexCount == 0 || trianglesCount == 0)
@@ -753,7 +766,8 @@ namespace Unity.HLODSystem.Utils
                 (uint*)remap.GetUnsafeReadOnlyPtr()
             );
 
-            for (int i = 0; i < trianglesCount; i++) {
+            for (int i = 0; i < trianglesCount; i++)
+            {
                 m_Triangles[i] = (int)newIndices[i];
             }
             vertexCount = newCount;
@@ -769,11 +783,24 @@ namespace Unity.HLODSystem.Utils
             remap.Dispose();
         }
 
+        private unsafe void QuantizeVertices(int mantissa = 16)
+        {
+            for (int i = 0; i < vertexCount; i++)
+            {
+                Vector3 position = m_Vertices[i];
+                position.x = MeshOptimizer.QuantizeFloat(position.x, mantissa);
+                position.y = MeshOptimizer.QuantizeFloat(position.y, mantissa);
+                position.z = MeshOptimizer.QuantizeFloat(position.z, mantissa);
+            }
+        }
+
         public void ApplyToMesh(Mesh mesh)
         {
             // Before applying to the mesh, optimize and pack it
+            // TODO: Add threshold settings to the HLOD controller.
             OptimizeVertices();
             OptimizeVertexCache();
+            OptimizeOverDraw();
             OptimizeVertexFetch();
 
             mesh.indexFormat = indexFormat;
