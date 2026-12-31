@@ -18,7 +18,7 @@ namespace Unity.HLODSystem.Utils
 #if UNITY_6000_0
         public static int GetInstanceIDV2(this Material material)
         {
-            return material.GetInstanceIDV2();
+            return material.GetInstanceID();
         }
 #elif UNITY_6000_6_OR_NEWER
         public static EntityID GetInstanceIDV2(this Material material) 
