@@ -124,9 +124,9 @@ namespace Unity.HLODSystem
             combinedMesh.uv3 = uv3s.ToArray();
             combinedMesh.uv4 = uv4s.ToArray();
             combinedMesh.colors = colors.ToArray();
-            
             combinedMesh.SetTriangles(triangles.ToArray(), 0);
 
+            combinedMesh.OptimizeMesh();
             return combinedMesh;
         }
         

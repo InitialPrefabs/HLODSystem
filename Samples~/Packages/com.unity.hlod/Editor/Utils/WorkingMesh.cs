@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Diagnostics;
 using System.Linq;
 using System.Text;
 using Evergine.Bindings.MeshOptimizer;
@@ -6,7 +7,6 @@ using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
 using UnityEngine;
 using UnityEngine.Rendering;
-using UnityEngine.UIElements;
 
 namespace Unity.HLODSystem.Utils
 {
@@ -48,6 +48,7 @@ namespace Unity.HLODSystem.Utils
 
     public class WorkingMesh : IDisposable
     {
+        private static readonly Stopwatch Stopwatch = new Stopwatch();
         private NativeArray<int> m_detector = new NativeArray<int>(1, Allocator.Persistent);
 
         enum Channel
@@ -477,6 +478,10 @@ namespace Unity.HLODSystem.Utils
             m_Bindposes = new NativeArray<Matrix4x4>(maxBindposes, allocator);
             m_Name = new NativeArray<byte>(k_MaxNameSize, allocator);
             m_SubmeshOffset = new NativeArray<int>(maxSubmeshes, allocator);
+            for (var i = 0; i < m_SubmeshOffset.Length; i++)
+            {
+                m_SubmeshOffset[i] = -1;
+            }
             m_Triangles = new NativeArray<int>(maxTriangles, allocator);
         }
 
@@ -546,7 +551,7 @@ namespace Unity.HLODSystem.Utils
                 streams[count++] = new Stream
                 {
                     Data = data,
-                    Size = (nuint)size,
+                    Size = (nuint)(vertexCount * size),
                     Stride = (nuint)size
                 };
             }
@@ -605,16 +610,22 @@ namespace Unity.HLODSystem.Utils
                     NativeArrayOptions.UninitializedMemory
                 );
 
-                MeshOptimizer.RemapVertexBuffer(
-                    compacted.GetUnsafePtr(),
-                    channel.GetUnsafeReadOnlyPtr(),
-                    (nuint)vertexCount,
-                    (nuint)UnsafeUtility.SizeOf<T>(),
-                    remap
-                );
+                try
+                {
+                    MeshOptimizer.RemapVertexBuffer(
+                        compacted.GetUnsafePtr(),
+                        channel.GetUnsafeReadOnlyPtr(),
+                        (nuint)channelCount,
+                        (nuint)UnsafeUtility.SizeOf<T>(),
+                        remap
+                    );
 
-                channel.Slice(0, uniqueCount).CopyFrom(compacted);
-                compacted.Dispose();
+                    channel.Slice(0, uniqueCount).CopyFrom(compacted);
+                }
+                finally
+                {
+                    compacted.Dispose();
+                }
             }
         }
 
@@ -636,6 +647,7 @@ namespace Unity.HLODSystem.Utils
                 }
             }
             m_Triangles.Slice(0, trianglesCount).CopyFrom(optimizedIndices);
+            optimizedIndices.Dispose();
         }
 
         private unsafe void OptimizeOverDraw(float threshold = 1.05f)
@@ -654,7 +666,7 @@ namespace Unity.HLODSystem.Utils
         {
             if (vertexCount == 0 || trianglesCount == 0)
             {
-                Debug.LogError("There is no valid mesh to optimize.");
+                UnityEngine.Debug.LogError("There is no valid mesh to optimize.");
                 return;
             }
 
@@ -794,15 +806,15 @@ namespace Unity.HLODSystem.Utils
             }
         }
 
-        public void ApplyToMesh(Mesh mesh)
+        public void OptimizeMesh()
         {
-            // Before applying to the mesh, optimize and pack it
-            // TODO: Add threshold settings to the HLOD controller.
             OptimizeVertices();
             OptimizeVertexCache();
-            OptimizeOverDraw();
             OptimizeVertexFetch();
+        }
 
+        public void ApplyToMesh(Mesh mesh)
+        {
             mesh.indexFormat = indexFormat;
             if (vertices.Length > 65535)
             {

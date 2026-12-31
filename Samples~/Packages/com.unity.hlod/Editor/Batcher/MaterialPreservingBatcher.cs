@@ -91,7 +91,6 @@ namespace Unity.HLODSystem
                     combinedObject.Name = info.Name;
                     combinedObject.SetMesh(combinedMesh);
                     combinedObject.Materials.Add(material);
-
                     combinedObjects.Add(combinedObject);
                 }
             }
