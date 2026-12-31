@@ -3,17 +3,11 @@ using Unity.HLODSystem.Streaming;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-#if UNITY_EDITOR
-using UnityEditor;
-#endif
-
-
 namespace Unity.HLODSystem
 {
     public class HLODManager
     {
         #region Singleton
-
         private static HLODManager s_instance = null;
         private bool IsSRP => GraphicsSettings.defaultRenderPipeline != null || QualitySettings.renderPipeline != null;
 
@@ -28,8 +22,7 @@ namespace Unity.HLODSystem
         }
 
         #endregion
-        
-       
+
         public List<HLODControllerBase> ActiveControllers
         {
             get
@@ -42,7 +35,7 @@ namespace Unity.HLODSystem
                     else
                         Camera.onPreCull += OnPreCull;
                 }
-                
+
                 return m_activeControllers;
             }
         }
@@ -54,8 +47,6 @@ namespace Unity.HLODSystem
         {
             ActiveControllers.Remove(controller);
         }
-        
-        
 
         private List<HLODControllerBase> m_activeControllers = null;
 
@@ -67,25 +58,34 @@ namespace Unity.HLODSystem
         public void OnPreCull(Camera cam)
         {
 #if UNITY_EDITOR
-            if (EditorApplication.isPlaying == false)
+            if (UnityEditor.EditorApplication.isPlaying == false)
             {
-                if (SceneView.currentDrawingSceneView == null)
+                if (UnityEditor.SceneView.currentDrawingSceneView == null)
+                {
                     return;
-                if (cam != SceneView.currentDrawingSceneView.camera)
+                }
+                if (cam != UnityEditor.SceneView.currentDrawingSceneView.camera)
+                {
                     return;
+                }
             }
             else
             {
                 if (cam != HLODCameraRecognizerManager.ActiveCamera)
+                {
                     return;
+                }
             }
 #else
-            if (cam != HLODCameraRecognizer.RecognizedCamera)
+            if (cam != HLODCameraRecognizerManager.ActiveCamera)
+            {
                 return;
+            }
 #endif
-
             if (m_activeControllers == null)
+            {
                 return;
+            }
 
             for (int i = 0; i < m_activeControllers.Count; ++i)
             {
@@ -93,5 +93,4 @@ namespace Unity.HLODSystem
             }
         }
     }
-
 }
