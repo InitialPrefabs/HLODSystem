@@ -1,15 +1,15 @@
-﻿using System;
+﻿#if UNITY_MESH_SIMPLIFIER
+using System;
 using System.Collections;
 using Unity.Collections;
 using Unity.HLODSystem.Utils;
 using UnityEditor;
-using UnityEngine;
+using UnityMeshSimplifier;
 
 namespace Unity.HLODSystem.Simplifier
 {
     public class UnityMeshSimplifier : SimplifierBase
     {
-
         [InitializeOnLoadMethod]
         static void RegisterType()
         {
@@ -20,9 +20,9 @@ namespace Unity.HLODSystem.Simplifier
         {
         }
 
-        protected override IEnumerator GetSimplifiedMesh(Utils.WorkingMesh origin, float quality, Action<Utils.WorkingMesh> resultCallback)
+        protected override IEnumerator GetSimplifiedMesh(WorkingMesh origin, float quality, Action<WorkingMesh> resultCallback)
         {
-            var meshSimplifier = new global::UnityMeshSimplifier.MeshSimplifier();
+            var meshSimplifier = new MeshSimplifier();
             meshSimplifier.Vertices = origin.vertices;
             meshSimplifier.Normals = origin.normals;
             meshSimplifier.Tangents = origin.tangents;
@@ -48,7 +48,7 @@ namespace Unity.HLODSystem.Simplifier
                 triCount += meshSimplifier.GetSubMeshTriangles(i).Length;
             }
 
-            Utils.WorkingMesh nwm = new WorkingMesh(Allocator.Persistent, meshSimplifier.Vertices.Length, triCount, meshSimplifier.SubMeshCount, 0);
+            WorkingMesh nwm = new WorkingMesh(Allocator.Persistent, meshSimplifier.Vertices.Length, triCount, meshSimplifier.SubMeshCount, 0);
             nwm.name = origin.name;
             nwm.vertices = meshSimplifier.Vertices;
             nwm.normals = meshSimplifier.Normals;
@@ -71,11 +71,10 @@ namespace Unity.HLODSystem.Simplifier
             yield break;
         }
 
-        
-
         public static void OnGUI(SerializableDynamicObject simplifierOptions)
         {
             OnGUIBase(simplifierOptions);
         }
     }
 }
+#endif

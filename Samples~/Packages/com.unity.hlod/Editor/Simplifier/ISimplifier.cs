@@ -6,7 +6,5 @@ namespace Unity.HLODSystem.Simplifier
     {
         IEnumerator Simplify(HLODBuildInfo buildInfo);
         void SimplifyImmidiate(HLODBuildInfo buildInfo);
-
-
     }
 }

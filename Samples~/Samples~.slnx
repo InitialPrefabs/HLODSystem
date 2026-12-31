@@ -8,7 +8,6 @@
   <Project Path="Unity.PerformanceTesting.Editor.csproj" />
   <Project Path="Unity.Searcher.Editor.csproj" />
   <Project Path="Unity.Burst.csproj" />
-  <Project Path="UnityMeshSimplifier.csproj" />
   <Project Path="Unity.AI.Navigation.Editor.csproj" />
   <Project Path="HLOD.csproj" />
   <Project Path="Unity.VisualStudio.Editor.csproj" />
@@ -21,6 +20,7 @@
   <Project Path="Unity.AI.Navigation.csproj" />
   <Project Path="HLODEditor.csproj" />
   <Project Path="Unity.Burst.Editor.csproj" />
+  <Project Path="Whinarn.UnityMeshSimplifier.Runtime.csproj" />
   <Project Path="Unity.AutoGroupGenerator.Editor.csproj" />
   <Project Path="Unity.AI.Navigation.Updater.csproj" />
   <Project Path="Unity.Addressables.csproj" />
@@ -33,6 +33,7 @@
   <Project Path="Unity.ScriptableBuildPipeline.csproj" />
   <Project Path="Unity.Profiling.Core.csproj" />
   <Project Path="com.unity.hlod.addressable.EditorTests.csproj" />
+  <Project Path="Whinarn.UnityMeshSimplifier.Editor.csproj" />
   <Project Path="Unity.Collections.Editor.csproj" />
   <Project Path="com.unity.hlod.addressable.RuntimeTests.csproj" />
 </Solution>

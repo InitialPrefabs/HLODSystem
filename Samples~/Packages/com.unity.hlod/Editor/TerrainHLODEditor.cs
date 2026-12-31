@@ -2,11 +2,8 @@
 using System.Linq;
 using Unity.HLODSystem.Streaming;
 using Unity.HLODSystem.Utils;
-using System.Collections;
-using System.Collections.Generic;
 using Unity.HLODSystem.SpaceManager;
 using UnityEditor;
-using UnityEditor.SceneManagement;
 using UnityEngine;
 
 namespace Unity.HLODSystem

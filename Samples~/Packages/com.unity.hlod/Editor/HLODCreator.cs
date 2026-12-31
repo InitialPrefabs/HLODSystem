@@ -64,7 +64,7 @@ namespace Unity.HLODSystem
             var parent = list[parentIndex];
 
             parent.TargetGameObjects.AddRange(objects);
-            parent.Distances.AddRange(Enumerable.Repeat<int>(distance, objects.Count));
+            parent.Distances.AddRange(Enumerable.Repeat(distance, objects.Count));
             
             CopyObjectsToParent(list, parentIndex, objects, distance + 1);
 
@@ -118,7 +118,7 @@ namespace Unity.HLODSystem
                     Target = item.Node
                 });
                 item.TargetGameObjects.AddRange(item.Node.Objects);
-                item.Distances.AddRange(Enumerable.Repeat<int>(0, item.Node.Objects.Count));
+                item.Distances.AddRange(Enumerable.Repeat(0, item.Node.Objects.Count));
 
                 CopyObjectsToParent(candidateItems, currentNodeIndex, item.Node.Objects, 1);
             }
@@ -139,7 +139,7 @@ namespace Unity.HLODSystem
                     var curDistance = item.Distances[ti];
                     
                     meshRenderers.AddRange(curRenderers);
-                    distances.AddRange(Enumerable.Repeat<int>(curDistance, curRenderers.Count));
+                    distances.AddRange(Enumerable.Repeat(curDistance, curRenderers.Count));
                 }
                 
                 for (int mi = 0; mi < meshRenderers.Count; ++mi)

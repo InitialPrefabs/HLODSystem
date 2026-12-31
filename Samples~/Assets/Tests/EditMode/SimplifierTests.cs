@@ -11,7 +11,7 @@ namespace Unity.HLODSystem.EditorTests
     [TestFixture]
     public class SimplifierTests
     {
-        
+
         MeshRenderer s_testMeshRenderer;
 
         [SetUp]
@@ -20,14 +20,14 @@ namespace Unity.HLODSystem.EditorTests
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/TestAssets/Prefabs/RinNumber.prefab");
             s_testMeshRenderer = prefab.GetComponentInChildren<MeshRenderer>();
 
-        }   
-        
+        }
+
         [TearDown]
         public void Cleanup()
         {
         }
 
-        [Test]        
+        [Test]
         public void PolygonRatioTest()
         {
             const float EPSILON = 0.005f; //ratio error should less than 0.5%
@@ -37,7 +37,7 @@ namespace Unity.HLODSystem.EditorTests
             Assert.Less(Mathf.Abs(TestImpl(0.6f, 1, 1000000, 1) / (1200.0f * 0.6f) - 0.6f), EPSILON);
             Assert.Less(Mathf.Abs(TestImpl(0.6f, 1, 1000000, 2) / (1200.0f * 0.6f * 0.6f) - 0.6f), EPSILON);
         }
-        
+
         [Test]
         public void MinPolygonTest()
         {
@@ -50,11 +50,12 @@ namespace Unity.HLODSystem.EditorTests
         {
             Assert.AreEqual(TestImpl(0.6f, 1, 500, 0), 500);
             Assert.AreEqual(TestImpl(0.6f, 1, 500, 1), 300);
-            Assert.AreEqual(TestImpl(0.6f, 1, 500, 2), 180);            
+            Assert.AreEqual(TestImpl(0.6f, 1, 500, 2), 180);
         }
 
         private int TestImpl(float ratio, int min, int max, int level)
         {
+#if UNITY_MESH_SIMPLIFIER
             SerializableDynamicObject dynamicObject = new SerializableDynamicObject();
             dynamic options = dynamicObject;
 
@@ -77,6 +78,9 @@ namespace Unity.HLODSystem.EditorTests
 
                 return afterTriCount / 3;
             }
+#else
+            return 0;
+#endif
         }
     }
 }

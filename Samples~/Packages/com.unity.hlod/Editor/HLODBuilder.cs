@@ -1,10 +1,7 @@
 using System.Collections.Generic;
-using Unity.Collections;
-using Unity.HLODSystem.Utils;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
-using UnityEngine.Experimental.Rendering;
 using UnityEngine.SceneManagement;
 
 namespace Unity.HLODSystem

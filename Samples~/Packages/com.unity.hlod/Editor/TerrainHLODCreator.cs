@@ -2,7 +2,6 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.IO;
 using System.Linq;
 using Unity.Collections;
 using Unity.HLODSystem.Simplifier;
@@ -40,7 +39,6 @@ namespace Unity.HLODSystem
                         InteractionMode.AutomatedAction);
                 }
 
-                
                 var generatedObjects = hlod.GeneratedObjects;
                 for (int i = 0; i < generatedObjects.Count; ++i)
                 {
@@ -58,7 +56,7 @@ namespace Unity.HLODSystem
                         Object.DestroyImmediate(generatedObjects[i]);
                     }
 
-                    EditorUtility.DisplayProgressBar("Destroy HLOD", "Destroying HLOD files", (float)i / (float)generatedObjects.Count);
+                    EditorUtility.DisplayProgressBar("Destroy HLOD", "Destroying HLOD files", i / (float)generatedObjects.Count);
                 }
                 generatedObjects.Clear();
                 Object.DestroyImmediate(controller);
@@ -71,8 +69,6 @@ namespace Unity.HLODSystem
             EditorUtility.SetDirty(hlod.gameObject);
             EditorUtility.SetDirty(hlod);
         }
-
-
 
         class Layer : IDisposable
         {
@@ -463,7 +459,7 @@ namespace Unity.HLODSystem
             return c;
         }
 
-        private void EnqueueBlendTextureJob(WorkingTexture texture, Bounds bounds, int resolution, System.Func<int, float, float, float, float, bool, Color> getColor, System.Func<Color, Color> packColor = null)
+        private void EnqueueBlendTextureJob(WorkingTexture texture, Bounds bounds, int resolution, Func<int, float, float, float, float, bool, Color> getColor, Func<Color, Color> packColor = null)
         {
             bool linear = texture.Linear;
 
@@ -478,8 +474,8 @@ namespace Unity.HLODSystem
                 {
                     for (int x = 0; x < resolution; ++x)
                     {
-                        float u = (float)x / (float)resolution * usize + ustart;
-                        float v = (float)y / (float)resolution * vsize + vstart;
+                        float u = x / (float)resolution * usize + ustart;
+                        float v = y / (float)resolution * vsize + vstart;
 
                         Color color = new Color(0.0f, 0.0f, 0.0f, 0.0f);
 
@@ -506,8 +502,8 @@ namespace Unity.HLODSystem
                             if (weight < 0.01f)
                                 continue;
 
-                            float wx = (float)x / (float)resolution * bounds.size.x + bounds.min.x;
-                            float wy = (float)y / (float)resolution * bounds.size.z + bounds.min.z;
+                            float wx = x / (float)resolution * bounds.size.x + bounds.min.x;
+                            float wy = y / (float)resolution * bounds.size.z + bounds.min.z;
 
                             Color c = getColor(li, wx, wy, bounds.size.x, bounds.size.z, linear);
 
@@ -814,7 +810,7 @@ namespace Unity.HLODSystem
         }
         private int CalcBorderWidth(Heightmap heightmap, int distance)
         {
-            if (m_hlod.SimplifierType == typeof(Simplifier.None))
+            if (m_hlod.SimplifierType == typeof(None))
             {
                 return 1;
             }
@@ -825,8 +821,8 @@ namespace Unity.HLODSystem
             float polygonRatio = options.SimplifyPolygonRatio;
             int triangleCount = (heightmap.Width - 1) * (heightmap.Height - 1) * 2;
 
-            float maxQuality = Mathf.Min((float) maxPolygonCount / (float) triangleCount, polygonRatio);
-            float minQuality = Mathf.Max((float) minPolygonCount / (float) triangleCount, 0.0f);
+            float maxQuality = Mathf.Min(maxPolygonCount / (float) triangleCount, polygonRatio);
+            float minQuality = Mathf.Max(minPolygonCount / (float) triangleCount, 0.0f);
             
             var ratio = maxQuality * Mathf.Pow(polygonRatio, distance);
             ratio = Mathf.Max(ratio, minQuality);
@@ -1138,7 +1134,7 @@ namespace Unity.HLODSystem
                                             WorkingObject o = info.WorkingObjects[oi];
                                             int borderVertexCount = m_hlod.BorderVertexCount *
                                                                     Mathf.RoundToInt(Mathf.Pow(2.0f,
-                                                                        (float)info.Distances[oi]));
+                                                                        info.Distances[oi]));
                                             using (WorkingMesh m = MakeBorder(o.Mesh, info.Heightmap,
                                                        borderVertexCount))
                                             {
@@ -1154,7 +1150,6 @@ namespace Unity.HLODSystem
                                 Debug.Log("[TerrainHLOD] Make Border: " + sw.Elapsed.ToString("g"));
                                 sw.Reset();
                                 sw.Start();
-
 
                                 for (int i = 0; i < buildInfos.Count; ++i)
                                 {
@@ -1251,8 +1246,5 @@ namespace Unity.HLODSystem
                 GC.Collect();
             }
         }
-
-        
     }
-
 }

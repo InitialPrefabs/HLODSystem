@@ -20,7 +20,6 @@ namespace Unity.HLODSystem
                 return s_instance;
             }
         }
-
         #endregion
 
         public List<HLODControllerBase> ActiveControllers
@@ -30,10 +29,11 @@ namespace Unity.HLODSystem
                 if (m_activeControllers == null)
                 {
                     m_activeControllers = new List<HLODControllerBase>();
-                    if (IsSRP)
-                        RenderPipelineManager.beginCameraRendering += OnPreCull;
-                    else
-                        Camera.onPreCull += OnPreCull;
+#if SRP
+                    RenderPipelineManager.beginCameraRendering += OnPreCull;
+#else
+                    Camera.onPreCull += OnPreCull;
+#endif
                 }
 
                 return m_activeControllers;
@@ -50,10 +50,12 @@ namespace Unity.HLODSystem
 
         private List<HLODControllerBase> m_activeControllers = null;
 
+#if SRP
         private void OnPreCull(ScriptableRenderContext context, Camera cam)
         {
             OnPreCull(cam);
         }
+#endif
 
         public void OnPreCull(Camera cam)
         {

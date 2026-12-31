@@ -1,10 +1,8 @@
 ﻿using System;
 using System.Collections;
-using System.Collections.Generic;
 using Unity.HLODSystem.Utils;
 using UnityEditor;
 using UnityEngine;
-using Object = UnityEngine.Object;
 
 namespace Unity.HLODSystem.Simplifier
 {
@@ -19,7 +17,7 @@ namespace Unity.HLODSystem.Simplifier
         {
             for (int i = 0; i < buildInfo.WorkingObjects.Count; ++i)
             {
-                Utils.WorkingMesh mesh = buildInfo.WorkingObjects[i].Mesh;
+                WorkingMesh mesh = buildInfo.WorkingObjects[i].Mesh;
 
                 int triangleCount = mesh.triangles.Length / 3;
                 float maxQuality = Mathf.Min((float)m_options.SimplifyMaxPolygonCount / (float)triangleCount, (float)m_options.SimplifyPolygonRatio);
@@ -60,7 +58,7 @@ namespace Unity.HLODSystem.Simplifier
             
         }
 
-        protected abstract IEnumerator GetSimplifiedMesh(Utils.WorkingMesh origin, float quality, Action<Utils.WorkingMesh> resultCallback);
+        protected abstract IEnumerator GetSimplifiedMesh(WorkingMesh origin, float quality, Action<WorkingMesh> resultCallback);
 
         protected static void OnGUIBase(SerializableDynamicObject simplifierOptions)
         {

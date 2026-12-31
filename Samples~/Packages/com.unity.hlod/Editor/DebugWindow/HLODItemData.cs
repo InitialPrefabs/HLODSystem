@@ -1,7 +1,5 @@
-using System.Collections;
 using System.Collections.Generic;
 using Unity.HLODSystem.Streaming;
-using UnityEditor;
 using UnityEngine;
 
 namespace Unity.HLODSystem.DebugWindow

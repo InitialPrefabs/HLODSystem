@@ -7,6 +7,7 @@
     "com.unity.test-framework": "1.6.0",
     "com.unity.timeline": "1.8.13",
     "com.unity.ugui": "2.0.0",
+    "com.whinarn.unitymeshsimplifier": "3.1.1",
     "com.unity.modules.accessibility": "1.0.0",
     "com.unity.modules.assetbundle": "1.0.0",
     "com.unity.modules.audio": "1.0.0",
@@ -31,5 +32,14 @@
   },
   "testables": [
     "com.unity.hlod"
+  ],
+  "scopedRegistries": [
+    {
+      "name": "package.openupm.com",
+      "url": "https://package.openupm.com",
+      "scopes": [
+        "com.whinarn.unitymeshsimplifier"
+      ]
+    }
   ]
 }

@@ -1,5 +1,4 @@
 ﻿using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Reflection;
 using UnityEditor;
@@ -125,8 +124,8 @@ namespace Unity.HLODSystem.Utils
         {
             System.Type type = original.GetType();
             Component copy = destination.AddComponent(type);
-            System.Reflection.FieldInfo[] fields = type.GetFields();
-            foreach (System.Reflection.FieldInfo field in fields)
+            FieldInfo[] fields = type.GetFields();
+            foreach (FieldInfo field in fields)
             {
                 field.SetValue(copy, field.GetValue(original));
             }

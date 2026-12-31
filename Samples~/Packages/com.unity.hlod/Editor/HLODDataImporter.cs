@@ -5,7 +5,6 @@ using UnityEditor.Build;
 using UnityEditor.AssetImporters;
 using UnityEngine;
 using TextureCompressionQuality = UnityEditor.TextureCompressionQuality;
-using UnityEditor.Experimental;
 
 namespace Unity.HLODSystem
 {
