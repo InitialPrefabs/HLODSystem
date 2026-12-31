@@ -18,6 +18,7 @@
   <Project Path="Unity.Burst.CodeGen.csproj" />
   <Project Path="Unity.PerformanceTesting.csproj" />
   <Project Path="Unity.AI.Navigation.csproj" />
+  <Project Path="Unity.Performance.Profile-Analyzer.Editor.csproj" />
   <Project Path="HLODEditor.csproj" />
   <Project Path="Unity.Burst.Editor.csproj" />
   <Project Path="Whinarn.UnityMeshSimplifier.Runtime.csproj" />
