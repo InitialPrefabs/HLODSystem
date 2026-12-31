@@ -33,7 +33,6 @@
   <Project Path="Unity.ScriptableBuildPipeline.csproj" />
   <Project Path="Unity.Profiling.Core.csproj" />
   <Project Path="com.unity.hlod.addressable.EditorTests.csproj" />
-  <Project Path="com.unity.hlod.EditorTests.csproj" />
   <Project Path="Unity.Collections.Editor.csproj" />
   <Project Path="com.unity.hlod.addressable.RuntimeTests.csproj" />
 </Solution>
