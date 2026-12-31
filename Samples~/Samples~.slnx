@@ -23,6 +23,7 @@
   <Project Path="Whinarn.UnityMeshSimplifier.Runtime.csproj" />
   <Project Path="Unity.AutoGroupGenerator.Editor.csproj" />
   <Project Path="Unity.AI.Navigation.Updater.csproj" />
+  <Project Path="MeshOptimizer.NET.csproj" />
   <Project Path="Unity.Addressables.csproj" />
   <Project Path="HLOD.Addressable.csproj" />
   <Project Path="HLODEditor.Addressable.csproj" />
