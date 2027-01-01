@@ -641,7 +641,7 @@ namespace Unity.HLODSystem.Utils
 
         private unsafe void OptimizeVertexCache()
         {
-            NativeArray<int> optimizedIndices = new NativeArray<int>(trianglesCount, Allocator.Temp);
+            using NativeArray<int> optimizedIndices = new NativeArray<int>(trianglesCount, Allocator.Temp);
             for (int submesh = 0; submesh < subMeshCount; submesh++)
             {
                 GetTriangleRange(submesh, out int start, out int stop);
@@ -657,19 +657,27 @@ namespace Unity.HLODSystem.Utils
                 }
             }
             m_Triangles.Slice(0, trianglesCount).CopyFrom(optimizedIndices);
-            optimizedIndices.Dispose();
         }
 
         private unsafe void OptimizeOverDraw(float threshold = 1.05f)
         {
-            MeshOptimizer.OptimizeOverdraw(
-                (uint*)m_Triangles.GetUnsafePtr(),
-                (uint*)m_Triangles.GetUnsafePtr(),
-                (nuint)trianglesCount,
-                (float*)m_Vertices.GetUnsafePtr(),
-                (nuint)vertexCount,
-                (nuint)UnsafeUtility.SizeOf<Vector3>(),
-                threshold);
+            for (int submesh = 0; submesh < subMeshCount; submesh++)
+            {
+                GetTriangleRange(submesh, out int start, out int stop);
+                int count = stop - start;
+                if (count > 0)
+                {
+                    uint* head = (uint*)m_Triangles.GetUnsafePtr() + start;
+                    MeshOptimizer.OptimizeOverdraw(
+                        head,
+                        head,
+                        (nuint)count,
+                        (float*)m_Vertices.GetUnsafePtr(),
+                        (nuint)vertexCount,
+                        (nuint)UnsafeUtility.SizeOf<Vector3>(),
+                        threshold);
+                }
+            }
         }
 
         private (int flags, int validChannelCount) ScanVertexLayout()
@@ -913,6 +921,46 @@ namespace Unity.HLODSystem.Utils
             source.Slice(0, (int)uniqueVertexCount).CopyFrom(temp);
         }
 
+        private void RemapChannels(ReadOnlySpan<Channel> validChannels, NativeArray<uint> remap, nuint uniqueVertexCount)
+        {
+            // Since there are multiple channels, have to remap all of them
+            foreach (Channel channel in validChannels)
+            {
+                switch (channel)
+                {
+                    case Channel.Vertices:
+                        RemapChannel(m_Vertices, remap, uniqueVertexCount, (nuint)vertexCount);
+                        vertexCount = (int)uniqueVertexCount;
+                        break;
+                    case Channel.Normals:
+                        RemapChannel(m_Normals, remap, uniqueVertexCount, (nuint)normalsCount);
+                        normalsCount = (int)uniqueVertexCount;
+                        break;
+                    case Channel.Tangents:
+                        RemapChannel(m_Tangents, remap, uniqueVertexCount, (nuint)tangentsCount);
+                        break;
+                    case Channel.UV:
+                        RemapChannel(m_UV, remap, uniqueVertexCount, (nuint)uvCount);
+                        break;
+                    case Channel.UV2:
+                        RemapChannel(m_UV2, remap, uniqueVertexCount, (nuint)uv2Count);
+                        break;
+                    case Channel.UV3:
+                        RemapChannel(m_UV3, remap, uniqueVertexCount, (nuint)uv3Count);
+                        break;
+                    case Channel.UV4:
+                        RemapChannel(m_UV4, remap, uniqueVertexCount, (nuint)uv4Count);
+                        break;
+                    case Channel.Colors:
+                        RemapChannel(m_Colors, remap, uniqueVertexCount, (nuint)colorsCount);
+                        break;
+                    case Channel.BoneWeights:
+                        RemapChannel(m_BoneWeights, remap, uniqueVertexCount, (nuint)boneWeightsCount);
+                        break;
+                }
+            }
+        }
+
         public unsafe void OptimizeMesh()
         {
             var layoutInfo = ScanVertexLayout();
@@ -942,42 +990,11 @@ namespace Unity.HLODSystem.Utils
                         (uint*)remap.GetUnsafeReadOnlyPtr()
                     );
 
-                    // Since there are multiple channels, have to remap all of them
-                    foreach (Channel channel in channels)
-                    {
-                        switch (channel)
-                        {
-                            case Channel.Vertices:
-                                RemapChannel(m_Vertices, remap, uniqueVertexCount, (nuint)vertexCount);
-                                vertexCount = (int)uniqueVertexCount;
-                                break;
-                            case Channel.Normals:
-                                RemapChannel(m_Normals, remap, uniqueVertexCount, (nuint)normalsCount);
-                                normalsCount = (int)uniqueVertexCount;
-                                break;
-                            case Channel.Tangents:
-                                RemapChannel(m_Tangents, remap, uniqueVertexCount, (nuint)tangentsCount);
-                                break;
-                            case Channel.UV:
-                                RemapChannel(m_UV, remap, uniqueVertexCount, (nuint)uvCount);
-                                break;
-                            case Channel.UV2:
-                                RemapChannel(m_UV2, remap, uniqueVertexCount, (nuint)uv2Count);
-                                break;
-                            case Channel.UV3:
-                                RemapChannel(m_UV3, remap, uniqueVertexCount, (nuint)uv3Count);
-                                break;
-                            case Channel.UV4:
-                                RemapChannel(m_UV4, remap, uniqueVertexCount, (nuint)uv4Count);
-                                break;
-                            case Channel.Colors:
-                                RemapChannel(m_Colors, remap, uniqueVertexCount, (nuint)colorsCount);
-                                break;
-                            case Channel.BoneWeights:
-                                RemapChannel(m_BoneWeights, remap, uniqueVertexCount, (nuint)boneWeightsCount);
-                                break;
-                        }
-                    }
+                    RemapChannels(channels, remap, uniqueVertexCount);
+
+                    // Perform vertex cache optimizations per submesh
+                    OptimizeVertexCache();
+                    OptimizeOverDraw();
                 }
             }
         }
