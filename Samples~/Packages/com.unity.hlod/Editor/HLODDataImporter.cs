@@ -124,6 +124,7 @@ namespace Unity.HLODSystem
                             mf.sharedMesh = mesh;
                             mr.sharedMaterials = materials.ToArray();
                             mr.lightProbeUsage = so.LightProbeUsage;
+                            mesh.UploadMeshData(true);
 
                             ctx.AddObjectToAsset(mesh.name, mesh);
 
