@@ -857,60 +857,36 @@ namespace Unity.HLODSystem.Utils
             remap.Dispose();
         }
 
-        private unsafe void OptimizeVertexFetch()
+        private unsafe void OptimizeVertexFetch(ReadOnlySpan<Channel> channels)
         {
-            NativeArray<uint> remap = new NativeArray<uint>(vertexCount, Allocator.Temp);
-            nuint uniqueCount = MeshOptimizer.OptimizeVertexFetchRemap(
-                (uint*)remap.GetUnsafePtr(),
+            using NativeArray<uint> remap = new NativeArray<uint>(vertexCount, Allocator.Temp);
+            nuint uniqueVertexCount = MeshOptimizer.OptimizeVertexFetchRemap(
+                remap.GetTypePointer(),
                 (uint*)m_Triangles.GetUnsafeReadOnlyPtr(),
                 (nuint)trianglesCount,
                 (nuint)vertexCount
             );
+            Debug.Log($"In fetch: {uniqueVertexCount}, {vertexCount}");
+            RemapChannels(channels, remap, uniqueVertexCount);
 
-            int newCount = (int)uniqueCount;
-            RemapChannel_OLD(m_Vertices, vertexCount, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
-            RemapChannel_OLD(m_Normals, normalsCount, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
-            RemapChannel_OLD(m_Tangents, tangentsCount, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
-            RemapChannel_OLD(m_UV, uvCount, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
-            RemapChannel_OLD(m_UV2, uv2Count, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
-            RemapChannel_OLD(m_UV3, uv3Count, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
-            RemapChannel_OLD(m_UV4, uv4Count, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
-            RemapChannel_OLD(m_Colors, colorsCount, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
-            RemapChannel_OLD(m_BoneWeights, boneWeightsCount, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
+            // Now need to remap the indices
+            using NativeArray<uint> tempIndices = new NativeArray<uint>(trianglesCount, Allocator.Temp);
+            MeshOptimizer.RemapIndexBuffer(tempIndices.GetTypePointer(), (uint*)m_Triangles.GetUnsafeReadOnlyPtr(), (nuint)trianglesCount, remap.GetTypePointer());
+            // Copy back to the m_Triangles array.
+            UnsafeUtility.MemCpy(m_Triangles.GetUnsafePtr(), tempIndices.GetUnsafePtr(), tempIndices.Length * sizeof(uint));
+            trianglesCount = tempIndices.Length;
 
-            NativeArray<uint> newIndices = new NativeArray<uint>(trianglesCount, Allocator.Temp);
-            MeshOptimizer.RemapIndexBuffer(
-                (uint*)newIndices.GetUnsafePtr(),
-                (uint*)m_Triangles.GetUnsafeReadOnlyPtr(),
-                (nuint)trianglesCount,
-                (uint*)remap.GetUnsafeReadOnlyPtr()
-            );
+            for (int i = 0; i < vertexCount; i++)
+            {
+                Debug.Log($"Old vertex {i} -> New vertex {remap[i]}");
+            }
 
             for (int i = 0; i < trianglesCount; i++)
             {
-                m_Triangles[i] = (int)newIndices[i];
-            }
-            vertexCount = newCount;
-            if (normalsCount > 0) { normalsCount = newCount; }
-            if (tangentsCount > 0) { tangentsCount = newCount; }
-            if (uvCount > 0) { uvCount = newCount; }
-            if (uv2Count > 0) { uv2Count = newCount; }
-            if (uv3Count > 0) { uv3Count = newCount; }
-            if (uv4Count > 0) { uv4Count = newCount; }
-            if (colorsCount > 0) { colorsCount = newCount; }
-            if (boneWeightsCount > 0) { boneWeightsCount = newCount; }
-            newIndices.Dispose();
-            remap.Dispose();
-        }
+                uint index = ((uint*)m_Triangles.GetUnsafeReadOnlyPtr())[i];
 
-        private unsafe void QuantizeVertices(int mantissa = 16)
-        {
-            for (int i = 0; i < vertexCount; i++)
-            {
-                Vector3 position = m_Vertices[i];
-                position.x = MeshOptimizer.QuantizeFloat(position.x, mantissa);
-                position.y = MeshOptimizer.QuantizeFloat(position.y, mantissa);
-                position.z = MeshOptimizer.QuantizeFloat(position.z, mantissa);
+                Debug.Assert(index < vertexCount);
+                Debug.Assert(remap[(int)index] < uniqueVertexCount);
             }
         }
 
@@ -938,24 +914,31 @@ namespace Unity.HLODSystem.Utils
                         break;
                     case Channel.Tangents:
                         RemapChannel(m_Tangents, remap, uniqueVertexCount, (nuint)tangentsCount);
+                        tangentsCount = (int)uniqueVertexCount;
                         break;
                     case Channel.UV:
                         RemapChannel(m_UV, remap, uniqueVertexCount, (nuint)uvCount);
+                        uvCount = (int)uniqueVertexCount;
                         break;
                     case Channel.UV2:
                         RemapChannel(m_UV2, remap, uniqueVertexCount, (nuint)uv2Count);
+                        uv2Count = (int)uniqueVertexCount;
                         break;
                     case Channel.UV3:
                         RemapChannel(m_UV3, remap, uniqueVertexCount, (nuint)uv3Count);
+                        uv3Count = (int)uniqueVertexCount;
                         break;
                     case Channel.UV4:
                         RemapChannel(m_UV4, remap, uniqueVertexCount, (nuint)uv4Count);
+                        uv4Count = (int)uniqueVertexCount;
                         break;
                     case Channel.Colors:
                         RemapChannel(m_Colors, remap, uniqueVertexCount, (nuint)colorsCount);
+                        colorsCount = (int)uniqueVertexCount;
                         break;
                     case Channel.BoneWeights:
                         RemapChannel(m_BoneWeights, remap, uniqueVertexCount, (nuint)boneWeightsCount);
+                        boneWeightsCount = (int)uniqueVertexCount;
                         break;
                 }
             }
@@ -995,6 +978,7 @@ namespace Unity.HLODSystem.Utils
                     // Perform vertex cache optimizations per submesh
                     OptimizeVertexCache();
                     OptimizeOverDraw();
+                    OptimizeVertexFetch(channels);
                 }
             }
         }
