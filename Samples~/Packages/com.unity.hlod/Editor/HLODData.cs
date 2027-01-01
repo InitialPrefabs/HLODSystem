@@ -1,15 +1,27 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
+using System.Security.Permissions;
 using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
 using Unity.HLODSystem.Utils;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
+using UnityEngine.Pool;
 using UnityEngine.Rendering;
 
 namespace Unity.HLODSystem
 {
+    public static class MeshUtils
+    {
+        public static int AsBitMask(this VertexAttribute attribute)
+        {
+            return 1 << (int)attribute;
+        }
+    }
+
     [Serializable]
     public class HLODData
     {
@@ -98,27 +110,234 @@ namespace Unity.HLODSystem
                 }
             }
 
-            public Mesh To()
+            private (int flags, int count) ScanVertexLayout()
             {
-                Mesh mesh = new Mesh();
-                mesh.name = m_name;
-                if (m_vertices.Length > 65535)
-                    mesh.indexFormat = IndexFormat.UInt32;
-
-                mesh.vertices = BytesToArray<Vector3>(m_vertices);
-                mesh.normals = BytesToArray<Vector3>(m_normals);
-                mesh.tangents = BytesToArray<Vector4>(m_tangents);
-                mesh.uv = BytesToArray<Vector2>(m_uvs);
-                mesh.uv2 = BytesToArray<Vector2>(m_uvs2);
-                mesh.uv3 = BytesToArray<Vector2>(m_uvs3);
-                mesh.uv4 = BytesToArray<Vector2>(m_uvs4);
-                mesh.colors = BytesToArray<Color>(m_colors);
-
-                mesh.subMeshCount = m_indices.Count;
-                for (int i = 0; i < m_indices.Count; ++i)
+                int flags = 0;
+                int count = 0;
+                if (m_vertices.Length > 0)
                 {
-                    mesh.SetTriangles(m_indices[i], i);
+                    flags |= VertexAttribute.Position.AsBitMask();
+                    count++;
                 }
+
+                if (m_normals.Length > 0)
+                {
+                    flags |= VertexAttribute.Normal.AsBitMask();
+                    count++;
+                }
+
+                if (m_tangents.Length > 0)
+                {
+                    flags |= VertexAttribute.Tangent.AsBitMask();
+                    count++;
+                }
+
+                if (m_uvs.Length > 0)
+                {
+                    flags |= VertexAttribute.TexCoord0.AsBitMask();
+                    count++;
+                }
+
+                if (m_uvs2.Length > 0)
+                {
+                    flags |= VertexAttribute.TexCoord1.AsBitMask();
+                    count++;
+                }
+
+                if (m_uvs3.Length > 0)
+                {
+                    flags |= VertexAttribute.TexCoord2.AsBitMask();
+                    count++;
+                }
+
+                if (m_uvs4.Length > 0)
+                {
+                    flags |= VertexAttribute.TexCoord3.AsBitMask();
+                    count++;
+                }
+
+                if (m_colors.Length > 0)
+                {
+                    flags |= VertexAttribute.Color.AsBitMask();
+                    count++;
+                }
+                return (flags, count);
+            }
+
+            private static readonly VertexAttribute[] Attributes = Enum.GetValues(typeof(VertexAttribute)).Cast<VertexAttribute>().ToArray();
+
+            private static bool TryConstructDescriptors(ref Span<VertexAttributeDescriptor> buffer, ref Span<int> dynamicOffsets, int vertexFlags, int count, out int stride)
+            {
+                int it = 0;
+                stride = 0;
+                foreach (var attribute in Attributes)
+                {
+                    if ((attribute.AsBitMask() & vertexFlags) > 0)
+                    {
+                        int dimension = attribute switch
+                        {
+                            VertexAttribute.Position => 3,
+                            VertexAttribute.Normal => 3,
+                            VertexAttribute.Tangent => 4,
+                            VertexAttribute.Color => 4,
+                            VertexAttribute.TexCoord0 => 2,
+                            VertexAttribute.TexCoord1 => 2,
+                            VertexAttribute.TexCoord2 => 2,
+                            VertexAttribute.TexCoord3 => 2,
+                            VertexAttribute.TexCoord4 => 2,
+                            VertexAttribute.TexCoord5 => 2,
+                            VertexAttribute.TexCoord6 => 2,
+                            VertexAttribute.TexCoord7 => 2,
+                            _ => throw new NotImplementedException($"The descriptor has not been set up yet for: {attribute}!")
+                        };
+                        dynamicOffsets[(int)attribute] = stride;
+                        buffer[it] = new VertexAttributeDescriptor(attribute, VertexAttributeFormat.Float32, dimension);
+                        stride += dimension * sizeof(float);
+                        it++;
+                    }
+                }
+                return it == count;
+            }
+
+            private Span<byte> GetAttributeData(VertexAttribute attribute)
+            {
+                return attribute switch
+                {
+                    VertexAttribute.Position => m_vertices,
+                    VertexAttribute.Normal => m_normals,
+                    VertexAttribute.Tangent => m_tangents,
+                    VertexAttribute.Color => m_colors,
+                    VertexAttribute.TexCoord0 => m_uvs,
+                    VertexAttribute.TexCoord1 => m_uvs2,
+                    VertexAttribute.TexCoord2 => m_uvs3,
+                    VertexAttribute.TexCoord3 => m_uvs4,
+                    _ => throw new NotImplementedException()
+                };
+            }
+
+            public unsafe Mesh To()
+            {
+                Mesh.MeshDataArray meshDataArray = Mesh.AllocateWritableMeshData(1);
+                Mesh.MeshData meshData = meshDataArray[0];
+                (int vertexFlags, int count) = ScanVertexLayout();
+                Span<VertexAttributeDescriptor> _vertexAttributeDescriptors = stackalloc VertexAttributeDescriptor[count];
+                Span<int> dynamicOffsets = stackalloc int[Attributes.Length];
+                dynamicOffsets.Fill(-1); // Set the default value
+
+                Mesh mesh = new Mesh()
+                {
+                    name = m_name
+                };
+
+                if (TryConstructDescriptors(
+                    ref _vertexAttributeDescriptors,
+                    ref dynamicOffsets,
+                    vertexFlags,
+                    count,
+                    out int vertexStride))
+                {
+                    ReadOnlySpan<VertexAttributeDescriptor> descriptors = _vertexAttributeDescriptors[0..count];
+                    int vertexCount = m_vertices.Length / UnsafeUtility.SizeOf<Vector3>();
+                    meshData.SetVertexBufferParams(vertexCount, _vertexAttributeDescriptors.ToArray()); // Annoying I have to allocate an array
+                    // TODO: Interleave the data because I am using the low level API, with quantization I can quantize them to smaller values if necessary
+                    using NativeArray<byte> interleaved = new NativeArray<byte>(vertexCount * vertexStride, Allocator.Temp);
+
+                    foreach (var descriptor in descriptors)
+                    {
+                        var offset = dynamicOffsets[(int)descriptor.attribute];
+                        if (offset != -1)
+                        {
+                            Span<byte> src = GetAttributeData(descriptor.attribute);
+                            int dimension = descriptor.attribute switch
+                            {
+                                VertexAttribute.Position => 3,
+                                VertexAttribute.Normal => 3,
+                                VertexAttribute.Tangent => 4,
+                                VertexAttribute.Color => 4,
+                                VertexAttribute.TexCoord0 => 2,
+                                VertexAttribute.TexCoord1 => 2,
+                                VertexAttribute.TexCoord2 => 2,
+                                VertexAttribute.TexCoord3 => 2,
+                                VertexAttribute.TexCoord4 => 2,
+                                VertexAttribute.TexCoord5 => 2,
+                                VertexAttribute.TexCoord6 => 2,
+                                VertexAttribute.TexCoord7 => 2,
+                                _ => throw new NotImplementedException($"The descriptor has not been set up yet for: {descriptor.attribute}!")
+                            };
+                            int attributeSize = dimension * sizeof(float);
+                            for (int i = 0; i < vertexCount; i++)
+                            {
+                                var dst = &interleaved.GetTypePointer()[i * vertexStride + offset];
+                                fixed (byte* srcPtr = &src[i * attributeSize])
+                                {
+                                    UnsafeUtility.MemCpy(dst, srcPtr, attributeSize);
+                                }
+                            }
+                        }
+                    }
+
+                    // Upload the vertex data
+                    NativeArray<byte> vertexBuffer = meshData.GetVertexData<byte>();
+                    vertexBuffer.CopyFrom(interleaved);
+
+                    int totalIndices = 0;
+                    foreach (var subsection in m_indices)
+                    {
+                        totalIndices += subsection.Length;
+                    }
+
+                    // IndexFormat indexFormat = m_vertices.Length > ushort.MaxValue ? IndexFormat.UInt32 : IndexFormat.UInt16;
+                    IndexFormat indexFormat = IndexFormat.UInt32;
+                    meshData.SetIndexBufferParams(totalIndices, indexFormat);
+
+                    meshData.subMeshCount = m_indices.Count;
+                    using NativeArray<int> indices = new NativeArray<int>(totalIndices, Allocator.Temp);
+                    int indexOffset = 0;
+                    // Copy the indices
+                    for (int i = 0; i < m_indices.Count; i++)
+                    {
+                        int[] subsection = m_indices[i];
+                        indices.Slice(indexOffset, subsection.Length).CopyFrom(subsection);
+                        indexOffset += subsection.Length;
+                    }
+
+                    // Set the index data
+                    NativeArray<int> dstIndices = meshData.GetIndexData<int>();
+                    Debug.Log($"{dstIndices.Length} {indices.Length} {totalIndices}");
+                    dstIndices.CopyFrom(indices);
+
+                    indexOffset = 0;
+                    // Set the submesh data
+                    for (int i = 0; i < m_indices.Count; i++)
+                    {
+                        int[] subsection = m_indices[i];
+                        meshData.SetSubMesh(i, new SubMeshDescriptor(indexOffset, subsection.Length));
+                        indexOffset += subsection.Length;
+                    }
+                    Mesh.ApplyAndDisposeWritableMeshData(meshDataArray, mesh);
+                }
+                else
+                {
+                    meshDataArray.Dispose();
+                }
+
+                // if (m_vertices.Length > 65535)
+                //     mesh.indexFormat = IndexFormat.UInt32;
+
+                // mesh.vertices = BytesToArray<Vector3>(m_vertices);
+                // mesh.normals = BytesToArray<Vector3>(m_normals);
+                // mesh.tangents = BytesToArray<Vector4>(m_tangents);
+                // mesh.uv = BytesToArray<Vector2>(m_uvs);
+                // mesh.uv2 = BytesToArray<Vector2>(m_uvs2);
+                // mesh.uv3 = BytesToArray<Vector2>(m_uvs3);
+                // mesh.uv4 = BytesToArray<Vector2>(m_uvs4);
+                // mesh.colors = BytesToArray<Color>(m_colors);
+
+                // mesh.subMeshCount = m_indices.Count;
+                // for (int i = 0; i < m_indices.Count; ++i)
+                // {
+                //     mesh.SetTriangles(m_indices[i], i);
+                // }
 
                 return mesh;
             }
@@ -134,7 +353,7 @@ namespace Unity.HLODSystem
                 usage += m_uvs3.Length;
                 usage += m_uvs4.Length;
                 usage += m_colors.Length;
-                for ( int i = 0; i < m_indices.Count; ++i )
+                for (int i = 0; i < m_indices.Count; ++i)
                 {
                     usage += m_indices[i].Length * sizeof(int);
                 }
@@ -186,11 +405,11 @@ namespace Unity.HLODSystem
             }
             public int BytesLength
             {
-                get 
-                { 
+                get
+                {
                     if (m_bytes == null)
                         return 0;
-                    return m_bytes.Length; 
+                    return m_bytes.Length;
                 }
             }
 
@@ -200,7 +419,7 @@ namespace Unity.HLODSystem
                 m_format = texture.graphicsFormat;
                 m_wrapMode = texture.wrapMode;
                 m_width = texture.width;
-                m_height = texture.height;                
+                m_height = texture.height;
                 m_bytes = texture.EncodeToPNG();
             }
 
@@ -264,7 +483,7 @@ namespace Unity.HLODSystem
                 else
                 {
                     m_jsonData = "";
-                    string path  = AssetDatabase.GetAssetPath(material.InstanceID);
+                    string path = AssetDatabase.GetAssetPath(material.InstanceID);
                     m_assetGuid = AssetDatabase.AssetPathToGUID(path);
                 }
 
@@ -287,14 +506,14 @@ namespace Unity.HLODSystem
                     for (int i = 0; i < objects.Length; ++i)
                     {
                         Material mat = objects[i] as Material;
-                        
+
                         if (mat == null)
                             continue;
 
                         if (mat.name == m_name)
                             return mat;
                     }
-                    
+
                     return AssetDatabase.LoadAssetAtPath<Material>(path);
                 }
             }
@@ -409,7 +628,7 @@ namespace Unity.HLODSystem
             SerializableQuaternion m_rotation;
             [SerializeField]
             SerializableVector3 m_scale;
-            
+
             [SerializeField]
             SerializableDynamicObject m_parameters;
 
@@ -485,7 +704,7 @@ namespace Unity.HLODSystem
                 string mainAssetPath = "";
                 string subAssetName = "";
                 ObjectUtils.ParseObjectPath(sharedMeshPath, out mainAssetPath, out subAssetName);
-                
+
                 if (string.IsNullOrEmpty(mainAssetPath) == true)
                     return null;
 
@@ -515,7 +734,7 @@ namespace Unity.HLODSystem
                         }
                     }
                 }
-                
+
                 col.convex = param.Convex;
 
                 return go;
@@ -564,8 +783,8 @@ namespace Unity.HLODSystem
 
                 return go;
             }
-            
-            
+
+
         }
 
 
@@ -633,7 +852,7 @@ namespace Unity.HLODSystem
                     //Prevent duplication
                     if (GetMaterial(wm.Guid) != null)
                         continue;
-                        
+
                     string[] textureNames = wm.GetTextureNames();
 
                     SerializableMaterial sm = new SerializableMaterial();

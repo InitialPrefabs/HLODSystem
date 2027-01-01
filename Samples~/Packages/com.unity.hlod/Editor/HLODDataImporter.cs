@@ -124,6 +124,7 @@ namespace Unity.HLODSystem
                             mf.sharedMesh = mesh;
                             mr.sharedMaterials = materials.ToArray();
                             mr.lightProbeUsage = so.LightProbeUsage;
+                            // TODO: Maybe name it as HLOD_ + meshName and have the ModelImporter mark the mesh is not read/write enabled.
                             mesh.UploadMeshData(true);
 
                             ctx.AddObjectToAsset(mesh.name, mesh);
