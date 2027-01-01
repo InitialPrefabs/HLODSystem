@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Diagnostics;
 using System.Linq;
 using System.Text;
 using Evergine.Bindings.MeshOptimizer;
@@ -48,10 +47,21 @@ namespace Unity.HLODSystem.Utils
 
     public class WorkingMesh : IDisposable
     {
-        private static readonly Stopwatch Stopwatch = new Stopwatch();
         private NativeArray<int> m_detector = new NativeArray<int>(1, Allocator.Persistent);
+        private static readonly Channel[] VertexChannels =
+        {
+            Channel.Vertices,
+            Channel.Normals,
+            Channel.Tangents,
+            Channel.UV,
+            Channel.UV2,
+            Channel.UV3,
+            Channel.UV4,
+            Channel.Colors,
+            Channel.BoneWeights
+        };
 
-        enum Channel
+        public enum Channel
         {
             Vertices,
             Normals,
@@ -662,6 +672,96 @@ namespace Unity.HLODSystem.Utils
                 threshold);
         }
 
+        private (int flags, int validChannelCount) ScanVertexLayout()
+        {
+            var flags = 0;
+            var channelCount = 0;
+            foreach (Channel channel in VertexChannels)
+            {
+                if (m_Counts[(int)channel] > 0)
+                {
+                    Debug.Log($"Successfully counted for: {channel} because of count: {m_Counts[(int)channel]}");
+                    flags |= 1 << (int)channel;
+                    channelCount++;
+                }
+            }
+            return (flags, channelCount);
+        }
+
+        private unsafe bool TryBuildStream(ref Span<Stream> streams, ref Span<Channel> channels, (int flags, int validChannelCount) layoutInfo)
+        {
+            int it = 0;
+            foreach (Channel channel in VertexChannels)
+            {
+                int ch = (int)channel;
+                if ((layoutInfo.flags & (1 << ch)) > 0)
+                {
+                    nuint size = (nuint)m_Counts[ch];
+                    channels[it] = channel;
+                    streams[it] = channel switch
+                    {
+                        Channel.Vertices => new Stream
+                        {
+                            Data = m_Vertices.GetUnsafePtr(),
+                            Size = size,
+                            Stride = (nuint)UnsafeUtility.SizeOf<Vector3>()
+                        },
+                        Channel.Normals => new Stream
+                        {
+                            Data = m_Normals.GetUnsafePtr(),
+                            Size = size,
+                            Stride = (nuint)UnsafeUtility.SizeOf<Vector3>()
+                        },
+                        Channel.Tangents => new Stream
+                        {
+                            Data = m_Tangents.GetUnsafePtr(),
+                            Size = size,
+                            Stride = (nuint)UnsafeUtility.SizeOf<Vector4>()
+                        },
+                        Channel.UV => new Stream
+                        {
+                            Data = m_UV.GetUnsafePtr(),
+                            Size = size,
+                            Stride = (nuint)UnsafeUtility.SizeOf<Vector2>()
+                        },
+                        Channel.UV2 => new Stream
+                        {
+                            Data = m_UV2.GetUnsafePtr(),
+                            Size = size,
+                            Stride = (nuint)UnsafeUtility.SizeOf<Vector2>()
+                        },
+                        Channel.UV3 => new Stream
+                        {
+                            Data = m_UV3.GetUnsafePtr(),
+                            Size = size,
+                            Stride = (nuint)UnsafeUtility.SizeOf<Vector2>()
+                        },
+                        Channel.UV4 => new Stream
+                        {
+                            Data = m_UV4.GetUnsafePtr(),
+                            Size = size,
+                            Stride = (nuint)UnsafeUtility.SizeOf<Vector2>()
+                        },
+                        Channel.Colors => new Stream
+                        {
+                            Data = m_Colors.GetUnsafePtr(),
+                            Size = size,
+                            Stride = (nuint)UnsafeUtility.SizeOf<Color>()
+                        },
+                        Channel.BoneWeights => new Stream
+                        {
+                            Data = m_BoneWeights.GetUnsafePtr(),
+                            Size = size,
+                            Stride = (nuint)UnsafeUtility.SizeOf<BoneWeight>()
+                        },
+                        _ => throw new InvalidOperationException($"The Channel: {channel} is not part of the vertex stream!")
+                    };
+                    it++;
+                }
+            }
+            return it == layoutInfo.validChannelCount;
+        }
+
         private unsafe void OptimizeVertices()
         {
             if (vertexCount == 0 || trianglesCount == 0)
@@ -806,11 +906,27 @@ namespace Unity.HLODSystem.Utils
             }
         }
 
-        public void OptimizeMesh()
+        public unsafe void OptimizeMesh()
         {
-            OptimizeVertices();
-            OptimizeVertexCache();
-            OptimizeVertexFetch();
+            var layoutInfo = ScanVertexLayout();
+            Span<Stream> streams = stackalloc Stream[VertexChannels.Length];
+            Span<Channel> channels = stackalloc Channel[VertexChannels.Length];
+            if (TryBuildStream(ref streams, ref channels, layoutInfo))
+            {
+                // Since the vertex stream is built, I can pass this to mesh optimizer and then reapply the counts.
+                int originalVertexCount = vertexCount;
+                using NativeArray<uint> remapBuffer = new NativeArray<uint>(originalVertexCount, Allocator.Temp);
+                fixed (Stream* streamsPtr = streams)
+                {
+                    nuint uniqueVertexCount = MeshOptimizer.GenerateVertexRemapMulti(
+                        (uint*)remapBuffer.GetUnsafePtr(),
+                        (uint*)m_Triangles.GetUnsafeReadOnlyPtr(),
+                        (nuint)trianglesCount,
+                        (nuint)originalVertexCount,
+                        streamsPtr,
+                        (nuint)layoutInfo.validChannelCount);
+                }
+            }
         }
 
         public void ApplyToMesh(Mesh mesh)
