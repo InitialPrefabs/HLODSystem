@@ -610,7 +610,7 @@ namespace Unity.HLODSystem.Utils
             return count;
         }
 
-        unsafe void RemapChannel<T>(NativeArray<T> channel, int channelCount, uint* remap, int uniqueCount) where T : unmanaged
+        unsafe void RemapChannel_OLD<T>(NativeArray<T> channel, int channelCount, uint* remap, int uniqueCount) where T : unmanaged
         {
             if (channelCount > 0)
             {
@@ -808,15 +808,15 @@ namespace Unity.HLODSystem.Utils
             int newCount = (int)uniqueCount;
 
             // Remap all vertex channels.
-            RemapChannel(m_Vertices, vertexCount, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
-            RemapChannel(m_Normals, normalsCount, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
-            RemapChannel(m_Tangents, tangentsCount, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
-            RemapChannel(m_UV, uvCount, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
-            RemapChannel(m_UV2, uv2Count, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
-            RemapChannel(m_UV3, uv3Count, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
-            RemapChannel(m_UV4, uv4Count, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
-            RemapChannel(m_Colors, colorsCount, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
-            RemapChannel(m_BoneWeights, boneWeightsCount, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
+            RemapChannel_OLD(m_Vertices, vertexCount, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
+            RemapChannel_OLD(m_Normals, normalsCount, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
+            RemapChannel_OLD(m_Tangents, tangentsCount, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
+            RemapChannel_OLD(m_UV, uvCount, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
+            RemapChannel_OLD(m_UV2, uv2Count, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
+            RemapChannel_OLD(m_UV3, uv3Count, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
+            RemapChannel_OLD(m_UV4, uv4Count, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
+            RemapChannel_OLD(m_Colors, colorsCount, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
+            RemapChannel_OLD(m_BoneWeights, boneWeightsCount, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
 
             // Remap combined index buffer.
             NativeArray<uint> newIndices = new NativeArray<uint>(trianglesCount, Allocator.Temp);
@@ -860,15 +860,15 @@ namespace Unity.HLODSystem.Utils
             );
 
             int newCount = (int)uniqueCount;
-            RemapChannel(m_Vertices, vertexCount, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
-            RemapChannel(m_Normals, normalsCount, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
-            RemapChannel(m_Tangents, tangentsCount, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
-            RemapChannel(m_UV, uvCount, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
-            RemapChannel(m_UV2, uv2Count, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
-            RemapChannel(m_UV3, uv3Count, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
-            RemapChannel(m_UV4, uv4Count, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
-            RemapChannel(m_Colors, colorsCount, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
-            RemapChannel(m_BoneWeights, boneWeightsCount, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
+            RemapChannel_OLD(m_Vertices, vertexCount, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
+            RemapChannel_OLD(m_Normals, normalsCount, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
+            RemapChannel_OLD(m_Tangents, tangentsCount, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
+            RemapChannel_OLD(m_UV, uvCount, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
+            RemapChannel_OLD(m_UV2, uv2Count, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
+            RemapChannel_OLD(m_UV3, uv3Count, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
+            RemapChannel_OLD(m_UV4, uv4Count, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
+            RemapChannel_OLD(m_Colors, colorsCount, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
+            RemapChannel_OLD(m_BoneWeights, boneWeightsCount, (uint*)remap.GetUnsafeReadOnlyPtr(), newCount);
 
             NativeArray<uint> newIndices = new NativeArray<uint>(trianglesCount, Allocator.Temp);
             MeshOptimizer.RemapIndexBuffer(
@@ -906,6 +906,13 @@ namespace Unity.HLODSystem.Utils
             }
         }
 
+        private unsafe static void RemapChannel<T>(NativeArray<T> source, NativeArray<uint> remap, nuint uniqueVertexCount, nuint originalVertexCount) where T : unmanaged
+        {
+            using NativeArray<T> temp = new NativeArray<T>((int)uniqueVertexCount, Allocator.Temp);
+            MeshOptimizer.RemapVertexBuffer(temp.GetUnsafePtr(), source.GetUnsafePtr(), originalVertexCount, (nuint)UnsafeUtility.SizeOf<T>(), remap.GetTypePointer());
+            source.Slice(0, (int)uniqueVertexCount).CopyFrom(temp);
+        }
+
         public unsafe void OptimizeMesh()
         {
             var layoutInfo = ScanVertexLayout();
@@ -915,16 +922,62 @@ namespace Unity.HLODSystem.Utils
             {
                 // Since the vertex stream is built, I can pass this to mesh optimizer and then reapply the counts.
                 int originalVertexCount = vertexCount;
-                using NativeArray<uint> remapBuffer = new NativeArray<uint>(originalVertexCount, Allocator.Temp);
+                using NativeArray<uint> remap = new NativeArray<uint>(originalVertexCount, Allocator.Temp);
                 fixed (Stream* streamsPtr = streams)
                 {
                     nuint uniqueVertexCount = MeshOptimizer.GenerateVertexRemapMulti(
-                        (uint*)remapBuffer.GetUnsafePtr(),
+                        remap.GetTypePointer(),
                         (uint*)m_Triangles.GetUnsafeReadOnlyPtr(),
                         (nuint)trianglesCount,
                         (nuint)originalVertexCount,
                         streamsPtr,
                         (nuint)layoutInfo.validChannelCount);
+
+                    // TODO: Only remap the index and vertex buffers if the uniqueVertexCount < originalVertexCount?
+                    using NativeArray<uint> newIndices = new NativeArray<uint>(trianglesCount, Allocator.Temp);
+                    MeshOptimizer.RemapIndexBuffer(
+                        (uint*)newIndices.GetUnsafePtr(),
+                        (uint*)m_Triangles.GetUnsafeReadOnlyPtr(),
+                        (nuint)trianglesCount,
+                        (uint*)remap.GetUnsafeReadOnlyPtr()
+                    );
+
+                    // Since there are multiple channels, have to remap all of them
+                    foreach (Channel channel in channels)
+                    {
+                        switch (channel)
+                        {
+                            case Channel.Vertices:
+                                RemapChannel(m_Vertices, remap, uniqueVertexCount, (nuint)vertexCount);
+                                vertexCount = (int)uniqueVertexCount;
+                                break;
+                            case Channel.Normals:
+                                RemapChannel(m_Normals, remap, uniqueVertexCount, (nuint)normalsCount);
+                                normalsCount = (int)uniqueVertexCount;
+                                break;
+                            case Channel.Tangents:
+                                RemapChannel(m_Tangents, remap, uniqueVertexCount, (nuint)tangentsCount);
+                                break;
+                            case Channel.UV:
+                                RemapChannel(m_UV, remap, uniqueVertexCount, (nuint)uvCount);
+                                break;
+                            case Channel.UV2:
+                                RemapChannel(m_UV2, remap, uniqueVertexCount, (nuint)uv2Count);
+                                break;
+                            case Channel.UV3:
+                                RemapChannel(m_UV3, remap, uniqueVertexCount, (nuint)uv3Count);
+                                break;
+                            case Channel.UV4:
+                                RemapChannel(m_UV4, remap, uniqueVertexCount, (nuint)uv4Count);
+                                break;
+                            case Channel.Colors:
+                                RemapChannel(m_Colors, remap, uniqueVertexCount, (nuint)colorsCount);
+                                break;
+                            case Channel.BoneWeights:
+                                RemapChannel(m_BoneWeights, remap, uniqueVertexCount, (nuint)boneWeightsCount);
+                                break;
+                        }
+                    }
                 }
             }
         }
