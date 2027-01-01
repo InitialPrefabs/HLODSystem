@@ -598,7 +598,6 @@ namespace Unity.HLODSystem.Utils
             {
                 if (m_Counts[(int)channel] > 0)
                 {
-                    Debug.Log($"Successfully counted for: {channel} because of count: {m_Counts[(int)channel]}");
                     flags |= 1 << (int)channel;
                     channelCount++;
                 }

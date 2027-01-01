@@ -305,7 +305,6 @@ namespace Unity.HLODSystem
 
                         // Set the index data
                         NativeArray<int> dstIndices = meshData.GetIndexData<int>();
-                        Debug.Log($"{dstIndices.Length} {indices.Length} {totalIndices}");
                         dstIndices.CopyFrom(indices);
                     } else
                     {
