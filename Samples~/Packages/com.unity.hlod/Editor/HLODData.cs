@@ -166,6 +166,7 @@ namespace Unity.HLODSystem
 
             private static readonly VertexAttribute[] Attributes = Enum.GetValues(typeof(VertexAttribute)).Cast<VertexAttribute>().ToArray();
 
+            // TODO: Change the dimensions based on the quantization.
             private static bool TryConstructDescriptors(ref Span<VertexAttributeDescriptor> buffer, ref Span<int> dynamicOffsets, int vertexFlags, int count, out int stride)
             {
                 int it = 0;
@@ -281,38 +282,58 @@ namespace Unity.HLODSystem
                     vertexBuffer.CopyFrom(interleaved);
 
                     int totalIndices = 0;
-                    foreach (var subsection in m_indices)
+                    Span<(int start, int length)> submeshSlices = stackalloc (int start, int length)[m_indices.Count];
+                    for (int i = 0; i < m_indices.Count; i++)
                     {
+                        int[] subsection = m_indices[i];
+                        submeshSlices[i] = (totalIndices, subsection.Length);
                         totalIndices += subsection.Length;
                     }
 
-                    // IndexFormat indexFormat = m_vertices.Length > ushort.MaxValue ? IndexFormat.UInt32 : IndexFormat.UInt16;
-                    IndexFormat indexFormat = IndexFormat.UInt32;
-                    meshData.SetIndexBufferParams(totalIndices, indexFormat);
-
-                    meshData.subMeshCount = m_indices.Count;
-                    using NativeArray<int> indices = new NativeArray<int>(totalIndices, Allocator.Temp);
-                    int indexOffset = 0;
-                    // Copy the indices
-                    for (int i = 0; i < m_indices.Count; i++)
+                    if (m_vertices.Length > ushort.MaxValue)
                     {
-                        int[] subsection = m_indices[i];
-                        indices.Slice(indexOffset, subsection.Length).CopyFrom(subsection);
-                        indexOffset += subsection.Length;
+                        meshData.SetIndexBufferParams(totalIndices, IndexFormat.UInt32);
+                        using NativeArray<int> indices = new NativeArray<int>(totalIndices, Allocator.Temp);
+                        int indexOffset = 0;
+                        // Copy the indices
+                        for (int i = 0; i < m_indices.Count; i++)
+                        {
+                            int[] subsection = m_indices[i];
+                            indices.Slice(indexOffset, subsection.Length).CopyFrom(subsection);
+                            indexOffset += subsection.Length;
+                        }
+
+                        // Set the index data
+                        NativeArray<int> dstIndices = meshData.GetIndexData<int>();
+                        Debug.Log($"{dstIndices.Length} {indices.Length} {totalIndices}");
+                        dstIndices.CopyFrom(indices);
+                    } else
+                    {
+                        meshData.SetIndexBufferParams(totalIndices, IndexFormat.UInt16);
+                        NativeArray<ushort> indices = new NativeArray<ushort>(totalIndices, Allocator.Temp);
+                        int indexOffset = 0;
+                        // Copy the indices, but reinterpret the data at half precision
+                        for (int i = 0; i < m_indices.Count; i++)
+                        {
+                            int[] subsection = m_indices[i];
+                            for(var m = 0; m < subsection.Length; m++)
+                            {
+                                indices[indexOffset + m] = (ushort)subsection[m];
+                            }
+                            indexOffset += subsection.Length;
+                        }
+                        NativeArray<ushort> dstIndices = meshData.GetIndexData<ushort>();
+                        dstIndices.CopyFrom(indices);
+                        indices.Dispose();
                     }
 
-                    // Set the index data
-                    NativeArray<int> dstIndices = meshData.GetIndexData<int>();
-                    Debug.Log($"{dstIndices.Length} {indices.Length} {totalIndices}");
-                    dstIndices.CopyFrom(indices);
-
-                    indexOffset = 0;
+                    meshData.subMeshCount = m_indices.Count;
                     // Set the submesh data
-                    for (int i = 0; i < m_indices.Count; i++)
+                    for (int i = 0; i < submeshSlices.Length; i++)
                     {
+                        (int start, int length) = submeshSlices[i];
                         int[] subsection = m_indices[i];
-                        meshData.SetSubMesh(i, new SubMeshDescriptor(indexOffset, subsection.Length));
-                        indexOffset += subsection.Length;
+                        meshData.SetSubMesh(i, new SubMeshDescriptor(start, length));
                     }
                     Mesh.ApplyAndDisposeWritableMeshData(meshDataArray, mesh);
                 }
@@ -320,24 +341,6 @@ namespace Unity.HLODSystem
                 {
                     meshDataArray.Dispose();
                 }
-
-                // if (m_vertices.Length > 65535)
-                //     mesh.indexFormat = IndexFormat.UInt32;
-
-                // mesh.vertices = BytesToArray<Vector3>(m_vertices);
-                // mesh.normals = BytesToArray<Vector3>(m_normals);
-                // mesh.tangents = BytesToArray<Vector4>(m_tangents);
-                // mesh.uv = BytesToArray<Vector2>(m_uvs);
-                // mesh.uv2 = BytesToArray<Vector2>(m_uvs2);
-                // mesh.uv3 = BytesToArray<Vector2>(m_uvs3);
-                // mesh.uv4 = BytesToArray<Vector2>(m_uvs4);
-                // mesh.colors = BytesToArray<Color>(m_colors);
-
-                // mesh.subMeshCount = m_indices.Count;
-                // for (int i = 0; i < m_indices.Count; ++i)
-                // {
-                //     mesh.SetTriangles(m_indices[i], i);
-                // }
 
                 return mesh;
             }
